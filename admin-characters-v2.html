@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#231e1b">
+<title>Админка — Мухилин</title>
+<style>
+:root{--bg:#231e1b;--panel:#181513;--stone:#3d3530;--text:#f5ead9;--muted:#c2b5a6;--accent:#c98d5f;--line:#4d443d;--ok:#9cbd91}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,sans-serif;min-height:100vh}
+main{width:min(920px,100%);margin:auto;padding:28px 18px 60px}h1,h2{font-family:Georgia,serif;font-weight:500}h1{font-size:34px;margin:0 0 8px}h2{font-size:25px;margin:0 0 16px}.muted{color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:20px 0}.brand{color:var(--accent);font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:12px}
+label{display:block;margin:14px 0 6px;color:var(--muted);font-size:13px}input,select,textarea{width:100%;background:#29231f;color:var(--text);border:1px solid #5d5148;border-radius:8px;padding:12px;font:inherit}textarea{min-height:150px;resize:vertical}button{border:0;border-radius:8px;padding:12px 16px;background:var(--accent);color:#211914;font-weight:700;font:inherit;cursor:pointer;margin-top:14px}button.secondary{background:var(--stone);color:var(--text)}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.status{padding:10px 12px;border-radius:8px;background:#29231f;color:var(--muted);margin-top:12px;white-space:pre-wrap}.status.ok{color:var(--ok)}.status.error{color:#ffaaa0}.article{border-top:1px solid var(--line);padding:14px 0}.article strong{display:block;font-size:16px}.badge{font-size:12px;color:var(--accent);margin-top:5px}.hidden{display:none!important}.topline{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.small{font-size:12px;color:var(--muted)}.field-group{border-top:1px solid var(--line);margin-top:18px;padding-top:8px}.hint{font-size:12px;color:var(--muted);margin:5px 0 12px}
+@media(max-width:620px){main{padding:20px 13px 40px}.panel{padding:16px}.row{grid-template-columns:1fr}h1{font-size:29px}}
+</style></head>
+<body><main>
+<div class="brand">Мухилин · управление энциклопедией</div><h1>Административная панель</h1><p class="muted">Создание и редактирование материалов энциклопедии.</p>
+<section class="panel" id="loginPanel"><h2>Вход администратора</h2><label for="email">Электронная почта</label><input id="email" type="email" autocomplete="username"><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password"><button id="loginBtn">Войти</button><div id="loginStatus" class="status">Войди под учётной записью Supabase.</div></section>
+<section class="hidden" id="workspace">
+<div class="panel topline"><div><strong id="whoami">Администратор</strong><div class="small">Доступ подтверждён базой данных</div></div><button class="secondary" id="logoutBtn">Выйти</button></div>
+<section class="panel">
+<div class="topline"><h2 id="formTitle">Новая статья</h2><button class="secondary" id="newBtn">Очистить форму</button></div><input id="articleId" type="hidden">
+<div class="row"><div><label for="world">Мир</label><select id="world"></select></div><div><label for="type">Раздел энциклопедии</label><select id="type">
+<option value="character">Персонаж</option><option value="story">Рассказ</option><option value="state">Государство</option><option value="place">Место</option><option value="people">Народ</option><option value="trivia">Быт и мелочи</option><option value="magic">Магия и реликвии</option>
+</select></div></div>
+<label for="title">Название *</label><input id="title" maxlength="180" placeholder="Название статьи">
+<div id="summaryWrap"><label for="summary">Краткое описание</label><textarea id="summary" style="min-height:85px"></textarea></div>
+<div id="quoteWrap"><label for="quote">Цитата (необязательно)</label><input id="quote"></div>
+<div id="coverWrap"><label for="cover">Ссылка на обложку / портрет (необязательно)</label><input id="cover" type="url" placeholder="https://..."></div>
+<div id="dynamicFields"></div>
+<div class="row"><div><label for="status">Статус</label><select id="status"><option value="draft">Черновик (виден только администратору)</option><option value="published">Опубликована (видна всем)</option></select></div><div><label>&nbsp;</label><button id="saveBtn" style="width:100%">Сохранить статью</button></div></div>
+<div id="saveStatus" class="status">Новая статья будет сохранена в Supabase.</div>
+</section>
+<section class="panel"><h2>Материалы</h2><p class="muted small">Нажми «Редактировать», чтобы загрузить материал в форму.</p><div id="articleList">Загрузка…</div></section>
+</section></main>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const supabase=createClient('https://ujtvkboqezdppjusoopo.supabase.co','sb_publishable_I30fhZ5PpzxNAp0-F_JvQg_c45g-3G6');
+const $=id=>document.getElementById(id), loginPanel=$('loginPanel'),workspace=$('workspace');
+const names={character:'Персонаж',story:'Рассказ',state:'Государство',place:'Место',people:'Народ',trivia:'Быт и мелочи',magic:'Магия и реликвии',other:'Быт и мелочи'};
+function msg(id,t,k=''){const e=$(id);e.textContent=t;e.className='status'+(k?' '+k:'');}
+function slugify(s){return s.toLowerCase().trim().replace(/ё/g,'e').replace(/[^a-zа-я0-9]+/gi,'-').replace(/^-|-$/g,'')+'-'+Date.now().toString().slice(-6);}
+function sectionFields(type,body={}){
+ const area=$('dynamicFields'); area.innerHTML='';
+ const add=(id,label,value='',placeholder='')=>{const l=document.createElement('label');l.htmlFor=id;l.textContent=label;const el=document.createElement('textarea');el.id=id;el.value=value||'';el.placeholder=placeholder;area.append(l,el);};
+ const input=(id,label,value='',placeholder='')=>{const l=document.createElement('label');l.htmlFor=id;l.textContent=label;const el=document.createElement('input');el.id=id;el.value=value||'';el.placeholder=placeholder;area.append(l,el);};
+ if(type==='character'){
+  area.innerHTML='<div class="field-group"><h3>Карточка персонажа</h3><p class="hint">Основные сведения, которые будут показаны в информационной карточке под иллюстрацией.</p></div>';
+  input('known_as','Известен как',body.known_as||'','Например: Нарумея из искателей');
+  input('age','Возраст',body.age||'','Возраст или неизвестно');
+  input('birth_date','Дата рождения',body.birth_date||'','Дата или период');
+  input('race','Раса',body.race||'');
+  input('eye_color','Цвет глаз',body.eye_color||'');
+  input('hair_color','Цвет волос',body.hair_color||'');
+  input('birthplace','Место рождения',body.birthplace||'');
+  input('affiliation','Принадлежность',body.affiliation||'','Организация, государство, фракция');
+  input('occupation','Занятость',body.occupation||'','Роль или профессия');
+  area.insertAdjacentHTML('beforeend','<div class="field-group"><h3>Разделы статьи</h3><p class="hint">Каждый раздел — отдельный большой текстовый блок.</p></div>');
+  add('profile','Профиль персонажа — внешность и характер',body.profile||'');
+  add('biography','Биография',body.biography||'');
+  add('story_history','История в рассказах',body.story_history||'');
+  add('abilities','Способности',body.abilities||'');
+  add('relationships','Отношения с другими героями',body.relationships||'');
+ }else if(type==='state'){
+  area.innerHTML='<div class="field-group"><h3>Сведения о государстве</h3><p class="hint">История, население и политика — отдельные большие текстовые разделы.</p></div>';
+  input('existence_date','Дата существования / период',''+(body.existence_date||''),'Например: 120–845 годы');
+  input('ruler_title','Титул правителя',body.ruler_title||'','Например: император, король, князь');
+  add('history','История государства',body.history||'');
+  add('population','Население',body.population||'');
+  add('politics','Политика и устройство власти',body.politics||'');
+ }else if(type==='place'){
+  area.innerHTML='<div class="field-group"><h3>Сведения о месте</h3><p class="hint">Укажи территориальное расположение и дату открытия или создания.</p></div>';
+  input('territorial_location','Территориальное расположение',body.territorial_location||'','Где находится место');
+  input('creation_date','Дата открытия или создания',body.creation_date||'','Дата или период');
+  add('description','Описание места',body.description||'');
+ }else if(type==='people'){
+  area.innerHTML='<div class="field-group"><h3>Народ</h3><p class="hint">Для народа предусмотрен единый свободный текст без дополнительных подразделов.</p></div>';
+  add('plain_text','Текст статьи',body.plain_text||body.content||'');
+ }else if(type==='trivia'||type==='magic'){
+  area.innerHTML='<div class="field-group"><h3>'+names[type]+'</h3><p class="hint">Свободная статья: один текст без дополнительных подразделов.</p></div>';
+  add('plain_text','Текст статьи',body.plain_text||body.content||'');
+ }else{
+  area.innerHTML='<div class="field-group"><h3>Содержание</h3><p class="hint">Основной текст статьи.</p></div>';
+  add('plain_text','Основной текст статьи',body.plain_text||body.content||'');
+ }
+}
+function selectedType(){return $('type').value;}
+function collectBody(type){
+ if(type==='character')return {category:'character',known_as:$('known_as').value.trim(),age:$('age').value.trim(),birth_date:$('birth_date').value.trim(),race:$('race').value.trim(),eye_color:$('eye_color').value.trim(),hair_color:$('hair_color').value.trim(),birthplace:$('birthplace').value.trim(),affiliation:$('affiliation').value.trim(),occupation:$('occupation').value.trim(),profile:$('profile').value.trim(),biography:$('biography').value.trim(),story_history:$('story_history').value.trim(),abilities:$('abilities').value.trim(),relationships:$('relationships').value.trim()};
+ if(type==='state')return {category:'state',existence_date:$('existence_date').value.trim(),ruler_title:$('ruler_title').value.trim(),history:$('history').value.trim(),population:$('population').value.trim(),politics:$('politics').value.trim()};
+ if(type==='place')return {category:'place',territorial_location:$('territorial_location').value.trim(),creation_date:$('creation_date').value.trim(),description:$('description').value.trim()};
+ if(type==='people')return {category:'people',plain_text:$('plain_text').value.trim()};
+ if(type==='trivia'||type==='magic')return {category:type,plain_text:$('plain_text').value.trim()};
+ return {content:$('plain_text').value.trim()};
+}
+function dbType(type){return type==='trivia'||type==='magic'?'other':type==='people'?'place':type;}
+function uiType(a){if(a.body?.category)return a.body.category;if(a.article_type==='other')return 'trivia';return a.article_type;}
+async function checkAdmin(user){const {data,error}=await supabase.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();if(error)throw error;if(!data)throw Error('Эта учётная запись не найдена в списке администраторов.');}
+async function loadWorlds(){const {data,error}=await supabase.from('worlds').select('id,name').order('sort_order');if(error)throw error;$('world').innerHTML='';for(const w of data||[]){const o=document.createElement('option');o.value=w.id;o.textContent=w.name;$('world').append(o);}if(!data?.length)throw Error('В таблице worlds пока нет миров.');}
+async function loadArticles(){const list=$('articleList');list.textContent='Загрузка…';const {data,error}=await supabase.from('articles').select('id,title,article_type,status,slug,world_id,summary,quote,cover_url,body,created_at').order('created_at',{ascending:false});if(error){list.textContent='Не удалось загрузить материалы: '+error.message;return;}if(!data?.length){list.textContent='Пока статей нет.';return;}list.innerHTML='';for(const a of data){const div=document.createElement('div');div.className='article';const t=document.createElement('strong');t.textContent=a.title||'Без названия';const m=document.createElement('div');m.className='badge';m.textContent=(names[uiType(a)]||a.article_type)+' · '+(a.status==='published'?'Опубликована':'Черновик');const b=document.createElement('button');b.className='secondary';b.textContent='Редактировать';b.onclick=()=>edit(a);div.append(t,m,b);list.append(div);}}
+function reset(){ $('articleId').value='';$('formTitle').textContent='Новая статья';$('type').value='character';$('title').value='';$('summary').value='';$('quote').value='';$('cover').value='';$('status').value='draft';sectionFields('character');msg('saveStatus','Новая статья будет сохранена в Supabase.');}
+function edit(a){const type=uiType(a);$('articleId').value=a.id;$('formTitle').textContent='Редактирование статьи';$('world').value=a.world_id;$('type').value=type;$('title').value=a.title||'';$('summary').value=a.summary||'';$('quote').value=a.quote||'';$('cover').value=a.cover_url||'';$('status').value=a.status||'draft';sectionFields(type,a.body||{});window.scrollTo({top:0,behavior:'smooth'});}
+$('type').addEventListener('change',()=>sectionFields(selectedType()));
+async function show(user){await checkAdmin(user);await loadWorlds();loginPanel.classList.add('hidden');workspace.classList.remove('hidden');$('whoami').textContent=user.email||'Администратор';await loadArticles();sectionFields(selectedType());}
+$('loginBtn').onclick=async()=>{msg('loginStatus','Проверяем данные…');const email=$('email').value.trim(),password=$('password').value;if(!email||!password){msg('loginStatus','Введи электронную почту и пароль.','error');return;}const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error){msg('loginStatus','Не удалось войти: '+error.message,'error');return;}try{await show(data.user);msg('loginStatus','Вход выполнен.','ok');}catch(e){await supabase.auth.signOut();msg('loginStatus','Вход выполнен, но проверка администратора не прошла: '+e.message,'error');}};
+$('logoutBtn').onclick=async()=>{await supabase.auth.signOut();workspace.classList.add('hidden');loginPanel.classList.remove('hidden');msg('loginStatus','Ты вышел из админки.');};
+$('newBtn').onclick=reset;
+$('saveBtn').onclick=async()=>{const title=$('title').value.trim(),world_id=$('world').value,type=selectedType();if(!title){msg('saveStatus','Укажи название статьи.','error');return;}if(!world_id){msg('saveStatus','Выбери мир.','error');return;}const existing=$('articleId').value;const payload={world_id,title,slug:slugify(title),article_type:dbType(type),summary:$('summary').value.trim()||null,quote:$('quote').value.trim()||null,cover_url:$('cover').value.trim()||null,body:collectBody(type),status:$('status').value};msg('saveStatus','Сохраняем…');let result;if(existing){delete payload.slug;result=await supabase.from('articles').update(payload).eq('id',existing);}else result=await supabase.from('articles').insert(payload);if(result.error){msg('saveStatus','Ошибка сохранения: '+result.error.message,'error');return;}msg('saveStatus',existing?'Изменения сохранены.':'Статья создана.','ok');reset();await loadArticles();};
+const {data:{session}}=await supabase.auth.getSession();if(session?.user){try{await show(session.user);}catch(e){await supabase.auth.signOut();msg('loginStatus','Не удалось подтвердить права администратора: '+e.message,'error');}}
+</script></body></html>
